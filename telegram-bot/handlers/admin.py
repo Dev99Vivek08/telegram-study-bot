@@ -17,7 +17,7 @@ import os
 
 log = get_logger(__name__)
 
-STATE_WAITING_PASSWORD = "waiting_password"
+STATE_WAITING_PASSWORD = "9950"
 STATE_UPLOAD_CAT = "upload_cat"
 STATE_UPLOAD_SUBJ = "upload_subj"
 STATE_UPLOAD_NAME = "upload_name"
