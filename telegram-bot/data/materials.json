@@ -1,7 +1,20 @@
 {
   "categories": {
     "class_11": {
-      "physics": [],
+      "physics": [
+        {
+          "id": "class_11_physics_1779693227",
+          "name": "Physics Notes Chapter 1",
+          "file_id": "BQACAgUAAxkBAAMbahP2kcvrl21Fye5Wum7UUt-aMbYAAnkiAALpC6FUSoQUbgkDJnI7BA",
+          "file_type": "pdf",
+          "caption": "",
+          "category": "class_11",
+          "subject": "physics",
+          "uploader_id": 5969060673,
+          "uploaded_at": "2026-05-25T07:13:47.825206",
+          "downloads": 1
+        }
+      ],
       "chemistry": [],
       "mathematics": [],
       "biology": [],

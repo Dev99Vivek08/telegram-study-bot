@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "JX8OzQ024VASOTQfGHqzu"
+uri = "file://telegram-bot-source.zip"
+type = "unspecified"
+title = "Study Material Bot — Source Code"
