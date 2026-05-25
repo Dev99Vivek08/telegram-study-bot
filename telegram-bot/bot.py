@@ -143,6 +143,12 @@ def main():
         log.error("BOT_TOKEN is not set! Create a .env file with BOT_TOKEN=your_token")
         sys.exit(1)
 
+    # Start the Flask keep-alive server BEFORE the bot starts polling.
+    # This opens port 8080 so UptimeRobot can ping your Replit URL
+    # every 5 minutes and prevent it from sleeping.
+    from keep_alive import keep_alive
+    keep_alive()
+
     log.info(f"Starting {BOT_NAME} v{BOT_VERSION}...")
     app = build_app()
     app.run_polling(
