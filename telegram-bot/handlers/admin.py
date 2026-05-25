@@ -1,4 +1,4 @@
-from telegram import Update
+from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes, CommandHandler, CallbackQueryHandler, MessageHandler, filters
 from utils.database import db
 from utils.keyboards import (
@@ -6,6 +6,10 @@ from utils.keyboards import (
     back_to_menu_keyboard, cancel_keyboard,
 )
 from utils.decorators import admin_only, log_action
+from utils.admin_session import (
+    is_session_valid, create_session, revoke_session,
+    session_remaining_minutes, is_locked_out, record_failed_attempt, verify_password,
+)
 from utils.backup import create_backup
 from utils.logger import get_logger
 import config
@@ -13,6 +17,7 @@ import os
 
 log = get_logger(__name__)
 
+STATE_WAITING_PASSWORD = "waiting_password"
 STATE_UPLOAD_CAT = "upload_cat"
 STATE_UPLOAD_SUBJ = "upload_subj"
 STATE_UPLOAD_NAME = "upload_name"
@@ -20,9 +25,105 @@ STATE_UPLOAD_FILE = "upload_file"
 STATE_REMOVE_ID = "remove_id"
 
 
-@admin_only
-@log_action("ADMIN_PANEL")
 async def admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+
+    if user_id not in config.ADMIN_IDS:
+        await update.message.reply_text(
+            "⛔ <b>Access Denied.</b>\n\nThis command is for admins only.",
+            parse_mode="HTML",
+        )
+        log.warning(f"Non-admin user {user_id} tried /admin")
+        return
+
+    if is_session_valid(user_id):
+        remaining = session_remaining_minutes(user_id)
+        await _show_admin_panel(update, context, remaining)
+        return
+
+    locked, seconds_left = is_locked_out(user_id)
+    if locked:
+        mins = seconds_left // 60
+        secs = seconds_left % 60
+        await update.message.reply_text(
+            f"🔒 <b>Account Temporarily Locked!</b>\n\n"
+            f"Too many failed password attempts.\n"
+            f"⏳ Try again in <b>{mins}m {secs}s</b>.",
+            parse_mode="HTML",
+        )
+        return
+
+    context.user_data["state"] = STATE_WAITING_PASSWORD
+    await update.message.reply_text(
+        "🔐 <b>Admin Login</b>\n\n"
+        "━━━━━━━━━━━━━━━━━━━━━\n"
+        "🔑 Enter your <b>admin password</b> to continue:\n\n"
+        f"<i>⚠️ You have {config.ADMIN_MAX_ATTEMPTS} attempts before lockout.</i>\n"
+        "━━━━━━━━━━━━━━━━━━━━━",
+        reply_markup=cancel_keyboard(),
+        parse_mode="HTML",
+    )
+    log.info(f"Admin {user_id} prompted for password")
+
+
+async def handle_password_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if context.user_data.get("state") != STATE_WAITING_PASSWORD:
+        return
+
+    user_id = update.effective_user.id
+    entered = update.message.text.strip()
+
+    try:
+        await update.message.delete()
+    except Exception:
+        pass
+
+    locked, seconds_left = is_locked_out(user_id)
+    if locked:
+        mins = seconds_left // 60
+        secs = seconds_left % 60
+        context.user_data.clear()
+        await update.message.reply_text(
+            f"🔒 <b>Locked Out!</b>\n\nTry again in <b>{mins}m {secs}s</b>.",
+            parse_mode="HTML",
+        )
+        return
+
+    if verify_password(user_id, entered):
+        create_session(user_id)
+        context.user_data.clear()
+        log.info(f"Admin {user_id} logged in successfully")
+        await update.message.reply_text(
+            f"✅ <b>Login Successful!</b>\n\n"
+            f"👋 Welcome, <b>{update.effective_user.first_name}</b>!\n"
+            f"🕐 Session valid for <b>{config.ADMIN_SESSION_MINUTES} minutes</b>.",
+            parse_mode="HTML",
+        )
+        await _show_admin_panel(update, context, config.ADMIN_SESSION_MINUTES)
+    else:
+        attempts, locked_now = record_failed_attempt(user_id)
+        if locked_now:
+            context.user_data.clear()
+            await update.message.reply_text(
+                f"🚫 <b>Too Many Failed Attempts!</b>\n\n"
+                f"You've been locked out for <b>{config.ADMIN_LOCKOUT_MINUTES} minutes</b>.\n"
+                f"Contact the bot owner if you forgot your password.",
+                parse_mode="HTML",
+            )
+            log.warning(f"Admin {user_id} locked out after {config.ADMIN_MAX_ATTEMPTS} failed attempts")
+        else:
+            remaining_attempts = config.ADMIN_MAX_ATTEMPTS - attempts
+            await update.message.reply_text(
+                f"❌ <b>Wrong Password!</b>\n\n"
+                f"⚠️ <b>{remaining_attempts}</b> attempt(s) remaining before lockout.\n\n"
+                f"Try again:",
+                reply_markup=cancel_keyboard(),
+                parse_mode="HTML",
+            )
+            log.warning(f"Admin {user_id} wrong password attempt {attempts}/{config.ADMIN_MAX_ATTEMPTS}")
+
+
+async def _show_admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE, remaining_minutes: int):
     stats = await db.get_stats()
     text = (
         f"🛡️ <b>Admin Panel</b>\n\n"
@@ -31,13 +132,57 @@ async def admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"📅 Active Today: <b>{stats['daily_active']:,}</b>\n"
         f"⬆️ Uploads: <b>{stats['total_uploads']:,}</b>\n"
         f"⬇️ Downloads: <b>{stats['total_downloads']:,}</b>\n"
-        f"━━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"━━━━━━━━━━━━━━━━━━━━━\n"
+        f"🔐 Session: <b>{remaining_minutes}m remaining</b>\n\n"
         f"👇 Select an action:"
     )
+    kb = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("📤 Upload Material", callback_data="admin:upload"),
+            InlineKeyboardButton("🗑️ Remove Material", callback_data="admin:remove"),
+        ],
+        [
+            InlineKeyboardButton("📢 Broadcast", callback_data="admin:broadcast"),
+            InlineKeyboardButton("📊 Full Stats", callback_data="admin:stats"),
+        ],
+        [
+            InlineKeyboardButton("💾 Backup Now", callback_data="admin:backup"),
+            InlineKeyboardButton("📋 All Files", callback_data="admin:listfiles"),
+        ],
+        [
+            InlineKeyboardButton("🔓 Logout", callback_data="admin:logout"),
+            InlineKeyboardButton("🔙 Main Menu", callback_data="main_menu"),
+        ],
+    ])
     if update.message:
-        await update.message.reply_text(text, reply_markup=admin_panel_keyboard(), parse_mode="HTML")
-    else:
-        await update.callback_query.edit_message_text(text, reply_markup=admin_panel_keyboard(), parse_mode="HTML")
+        await update.message.reply_text(text, reply_markup=kb, parse_mode="HTML")
+    elif update.callback_query:
+        await update.callback_query.edit_message_text(text, reply_markup=kb, parse_mode="HTML")
+
+
+@admin_only
+@log_action("ADMIN_PANEL")
+async def admin_panel_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    remaining = session_remaining_minutes(update.effective_user.id)
+    await _show_admin_panel(update, context, remaining)
+
+
+async def logout_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    user_id = update.effective_user.id
+    await query.answer("✅ Logged out.")
+    revoke_session(user_id)
+    context.user_data.clear()
+    await query.edit_message_text(
+        "🔓 <b>Logged Out Successfully!</b>\n\n"
+        "Your admin session has been ended.\n"
+        "Send /admin to login again.",
+        reply_markup=back_to_menu_keyboard(),
+        parse_mode="HTML",
+    )
+    log.info(f"Admin {user_id} logged out")
 
 
 @admin_only
@@ -202,8 +347,8 @@ async def remove_start_callback(update: Update, context: ContextTypes.DEFAULT_TY
         "🗑️ <b>Remove Material</b>\n\n"
         "━━━━━━━━━━━━━━━━━━━━━\n"
         "📋 <b>Recent files (copy ID to remove):</b>\n\n"
-        + "\n".join(lines) +
-        "\n\n━━━━━━━━━━━━━━━━━━━━━\n"
+        + "\n".join(lines)
+        + "\n\n━━━━━━━━━━━━━━━━━━━━━\n"
         "✏️ Reply with the <b>Material ID</b> to remove:"
     )
     await query.edit_message_text(text, reply_markup=cancel_keyboard(), parse_mode="HTML")
@@ -286,8 +431,21 @@ async def list_files_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     await query.edit_message_text(text, reply_markup=admin_panel_keyboard(), parse_mode="HTML")
 
 
+async def _dispatch_admin_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    state = context.user_data.get("state")
+    if state == STATE_WAITING_PASSWORD:
+        await handle_password_input(update, context)
+    elif state == STATE_UPLOAD_NAME:
+        await handle_upload_name(update, context)
+    elif state == STATE_REMOVE_ID:
+        await handle_remove_id(update, context)
+
+
 def register_admin_handlers(app):
     app.add_handler(CommandHandler("admin", admin_command))
+    app.add_handler(CommandHandler("logout", _logout_command))
+    app.add_handler(CallbackQueryHandler(admin_panel_callback, pattern="^admin:panel$"))
+    app.add_handler(CallbackQueryHandler(logout_callback, pattern="^admin:logout$"))
     app.add_handler(CallbackQueryHandler(upload_start_callback, pattern="^admin:upload$"))
     app.add_handler(CallbackQueryHandler(upload_cat_callback, pattern=r"^upcat:"))
     app.add_handler(CallbackQueryHandler(upload_subj_callback, pattern=r"^upsubj:"))
@@ -299,14 +457,20 @@ def register_admin_handlers(app):
         _dispatch_admin_text,
     ))
     app.add_handler(MessageHandler(
-        filters.Document.ALL | filters.PHOTO | filters.VIDEO | filters.AUDIO,
+        (filters.Document.ALL | filters.PHOTO | filters.VIDEO | filters.AUDIO)
+        & filters.User(config.ADMIN_IDS),
         handle_upload_file,
     ))
 
 
-async def _dispatch_admin_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    state = context.user_data.get("state")
-    if state == STATE_UPLOAD_NAME:
-        await handle_upload_name(update, context)
-    elif state == STATE_REMOVE_ID:
-        await handle_remove_id(update, context)
+async def _logout_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    if user_id not in config.ADMIN_IDS:
+        return
+    revoke_session(user_id)
+    context.user_data.clear()
+    await update.message.reply_text(
+        "🔓 <b>Logged Out!</b>\n\nSend /admin to login again.",
+        reply_markup=back_to_menu_keyboard(),
+        parse_mode="HTML",
+    )
