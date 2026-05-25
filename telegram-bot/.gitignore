@@ -1,0 +1,12 @@
+.env
+data/users.json
+data/stats.json
+logs/
+backups/
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+.DS_Store

@@ -1,0 +1,71 @@
+{
+  "categories": {
+    "class_11": {
+      "physics": [],
+      "chemistry": [],
+      "mathematics": [],
+      "biology": [],
+      "english": []
+    },
+    "class_12": {
+      "physics": [],
+      "chemistry": [],
+      "mathematics": [],
+      "biology": [],
+      "english": []
+    },
+    "wbjee": {
+      "physics": [],
+      "chemistry": [],
+      "mathematics": [],
+      "biology": [],
+      "english": []
+    },
+    "cuet": {
+      "physics": [],
+      "chemistry": [],
+      "mathematics": [],
+      "biology": [],
+      "english": []
+    },
+    "notes": {
+      "physics": [],
+      "chemistry": [],
+      "mathematics": [],
+      "biology": [],
+      "english": []
+    },
+    "pyqs": {
+      "physics": [],
+      "chemistry": [],
+      "mathematics": [],
+      "biology": [],
+      "english": []
+    },
+    "books": {
+      "physics": [],
+      "chemistry": [],
+      "mathematics": [],
+      "biology": [],
+      "english": []
+    },
+    "lectures": {
+      "physics": [],
+      "chemistry": [],
+      "mathematics": [],
+      "biology": [],
+      "english": []
+    },
+    "important_pdfs": {
+      "physics": [],
+      "chemistry": [],
+      "mathematics": [],
+      "biology": [],
+      "english": []
+    }
+  },
+  "metadata": {
+    "version": "1.0",
+    "created_at": "2025-01-01T00:00:00"
+  }
+}
