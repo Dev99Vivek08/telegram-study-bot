@@ -1,12 +1,186 @@
+# ============================================================
+#  .gitignore — Python Telegram Bot Project
+#  Production-ready | Safe for GitHub deployment
+# ============================================================
+
+
+# ------------------------------------------------------------
+# 🔐 Sensitive & Secret Files
+# ------------------------------------------------------------
 .env
+.env.*
+.env.local
+.env.production
+.env.staging
+*.secret
+secrets.json
+secrets.yaml
+secrets.yml
+credentials.json
+api_keys.txt
+config.secret.py
+
+
+# ------------------------------------------------------------
+# 🐍 Python Cache & Compiled Files
+# ------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pyw
+*$py.class
+.Python
+
+
+# ------------------------------------------------------------
+# 📦 Python Build & Distribution
+# ------------------------------------------------------------
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+wheels/
+*.whl
+MANIFEST
+
+
+# ------------------------------------------------------------
+# 🌿 Virtual Environments
+# ------------------------------------------------------------
+venv/
+.venv/
+env/
+.env/
+ENV/
+env.bak/
+venv.bak/
+virtualenv/
+.virtualenvs/
+pipenv/
+
+
+# ------------------------------------------------------------
+# 📋 Logs & Temporary Files
+# ------------------------------------------------------------
+*.log
+*.log.*
+logs/
+log/
+tmp/
+temp/
+.tmp/
+.temp/
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*~
+
+
+# ------------------------------------------------------------
+# 🗄️ Database & Cache Files
+# ------------------------------------------------------------
+*.db
+*.sqlite
+*.sqlite3
+*.db-shm
+*.db-wal
+cache/
+.cache/
+*.cache
 data/users.json
 data/stats.json
-logs/
+
+
+# ------------------------------------------------------------
+# 🤖 Bot-Specific Files
+# ------------------------------------------------------------
+downloads/
+uploads/
 backups/
-__pycache__/
-*.pyc
-*.pyo
-.venv/
-venv/
-*.egg-info/
+sessions/
+*.session
+*.session-journal
+
+
+# ------------------------------------------------------------
+# 🛠️ IDE & Editor Files
+# ------------------------------------------------------------
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# JetBrains (PyCharm, IntelliJ)
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Vim / Neovim
+*.vim
+.netrwhist
+Session.vim
+
+# Emacs
+*~
+\#*\#
+.\#*
+
+# macOS
 .DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Desktop.ini
+
+
+# ------------------------------------------------------------
+# ☁️ Deployment & Cloud
+# ------------------------------------------------------------
+.replit.bak
+.railway/
+render.yaml.bak
+Procfile.bak
+*.pid
+*.sock
+
+
+# ------------------------------------------------------------
+# 🧪 Testing & Coverage
+# ------------------------------------------------------------
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.cover
+.hypothesis/
+.tox/
+nosetests.xml
+test-results/
+
+
+# ------------------------------------------------------------
+# 📊 Profiling
+# ------------------------------------------------------------
+*.prof
+*.lprof
+profile_output/
+
+
+# ------------------------------------------------------------
+# ✅ Files to KEEP in Git (overrides above if needed)
+# ------------------------------------------------------------
+!.env.example
+!data/materials.json
+!requirements.txt
+!README.md
