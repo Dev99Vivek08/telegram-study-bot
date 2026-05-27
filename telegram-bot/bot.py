@@ -160,17 +160,27 @@ def build_app() -> Application:
 
 # ── Entry point ────────────────────────────────────────────────────────────────
 
-def main() -> None:
+async def run_bot() -> None:
+    """
+    Async startup using the manual context-manager pattern.
+
+    WHY this instead of app.run_polling():
+      - Render, Fly.io, Koyeb, and Railway all run Python in a thread
+        that has NO pre-existing event loop.
+      - asyncio.run() (called below) creates a brand-new event loop,
+        then executes this coroutine inside it — no RuntimeError.
+      - The 'async with app' block calls initialize() and shutdown()
+        automatically, so the post_init / post_shutdown hooks still fire.
+      - asyncio.Event().wait() keeps the coroutine alive indefinitely
+        until SIGTERM / Ctrl-C is received, at which point the 'async with'
+        block exits and stop() + shutdown() are called cleanly.
+    """
     # ── Guard: token must be set ───────────────────────────────────────────
     if not BOT_TOKEN or BOT_TOKEN == "YOUR_BOT_TOKEN_HERE":
         log.error("BOT_TOKEN is not set! Add it to your .env file.")
         sys.exit(1)
 
-    # ── Keep-alive server ──────────────────────────────────────────────────
-    # Starts a lightweight Flask/Express server so UptimeRobot can ping
-    # your Replit/Render URL and prevent the dyno from sleeping.
-    # On this Replit setup the Express API server already handles /api/ping,
-    # so keep_alive() is a no-op — safe to call regardless.
+    # ── Keep-alive server (non-blocking background thread) ─────────────────
     from keep_alive import keep_alive
     keep_alive()
 
@@ -178,18 +188,40 @@ def main() -> None:
 
     app = build_app()
 
-    # ── run_polling handles its own event loop internally (v21+) ───────────
-    # Do NOT wrap in asyncio.run() — that causes "event loop already running"
-    # errors when run_polling creates its own loop.
-    #
-    # drop_pending_updates=True  → ignore messages sent while bot was offline
-    # close_loop=False           → let PTB manage the loop lifecycle safely
-    #                              (prevents RuntimeError on Render/Fly.io)
-    app.run_polling(
-        allowed_updates=Update.ALL_TYPES,
-        drop_pending_updates=True,
-        close_loop=False,
-    )
+    # ── Manual async startup (v21+ compatible) ─────────────────────────────
+    async with app:
+        # initialize() triggers post_init → DB init, set commands, notify admins
+        await app.initialize()
+        await app.start()
+
+        # Start receiving updates from Telegram
+        await app.updater.start_polling(
+            allowed_updates=Update.ALL_TYPES,
+            drop_pending_updates=True,  # skip messages sent while offline
+        )
+
+        log.info("Bot is polling. Press Ctrl+C to stop.")
+
+        # Block here forever (until SIGTERM / KeyboardInterrupt)
+        await asyncio.Event().wait()
+
+        # ── Clean shutdown ─────────────────────────────────────────────────
+        await app.updater.stop()
+        await app.stop()
+        # post_shutdown (db.close) is called automatically by 'async with'
+
+
+def main() -> None:
+    """
+    Synchronous entry point.
+    asyncio.run() creates a fresh event loop — fixes:
+      RuntimeError: There is no current event loop in thread 'MainThread'
+      RuntimeWarning: coroutine was never awaited
+    """
+    try:
+        asyncio.run(run_bot())
+    except KeyboardInterrupt:
+        log.info("Stopped by user (KeyboardInterrupt).")
 
 
 if __name__ == "__main__":
